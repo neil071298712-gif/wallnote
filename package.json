@@ -1,0 +1,1 @@
+{"description":"牆語 WallNote — 免註冊、多人即時同步的匿名互動留言牆","engines":{"node":">=22.5"},"license":"MIT","main":"server/index.js","name":"wallnote","scripts":{"dev":"node --watch server/index.js","start":"node server/index.js","test":"node tests/test.js"},"type":"commonjs","version":"1.0.0"}

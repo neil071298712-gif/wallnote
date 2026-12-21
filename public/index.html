@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>牆語 WallNote｜匿名互動留言牆</title>
+<meta name="description" content="免註冊、多人即時同步的匿名互動留言牆">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#6c5ce7">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+</head>
+<body data-theme="minimal" data-mode="light">
+<div id="bgLayer"></div>
+<div id="connBar" class="conn hidden">⚠️ 連線中斷，正在重新連線…</div>
+
+<!-- 頂部導覽 -->
+<header id="topbar">
+  <div class="top-left">
+    <button id="sidebarBtn" class="icon-btn" title="側邊欄">☰</button>
+    <a class="logo" href="/" id="logoBtn">🧱 牆語 <span>WallNote</span></a>
+    <div id="boardHead" class="board-head hidden">
+      <div id="boardTitle"></div><div id="boardDesc"></div>
+    </div>
+  </div>
+  <div class="top-right" id="boardTools">
+    <span id="onlineBadge" class="badge hidden" title="目前在線人數">🟢 <b id="onlineCount">0</b></span>
+    <button id="searchBtn" class="icon-btn hidden" title="搜尋">🔍</button>
+    <select id="sortSel" class="tool-sel hidden" title="排序">
+      <option value="new">最新發布</option><option value="old">最早發布</option>
+      <option value="updated">最近更新</option><option value="likes">最多反應</option>
+      <option value="comments">最多留言</option><option value="rating">最高評分</option>
+      <option value="random">隨機排列</option><option value="manual">手動排列</option>
+    </select>
+    <select id="layoutSel" class="tool-sel hidden" title="排版模式">
+      <option value="masonry">瀑布流</option><option value="grid">格狀</option>
+      <option value="stream">串流</option><option value="canvas">自由畫布</option>
+      <option value="shelf">分欄</option><option value="timeline">時間軸</option>
+      <option value="map">地圖</option><option value="list">清單</option>
+    </select>
+    <button id="notifBtn" class="icon-btn hidden" title="通知">🔔<span id="notifBadge" class="dot hidden">0</span></button>
+    <button id="shareBtn" class="icon-btn hidden" title="分享">🔗</button>
+    <button id="qrBtn" class="icon-btn hidden" title="QR Code">▦</button>
+    <button id="toolsBtn" class="icon-btn hidden" title="課堂工具">🎓</button>
+    <button id="adminBtn" class="icon-btn hidden" title="管理員後台">⚙️</button>
+    <button id="themeBtn" class="icon-btn" title="外觀設定">🎨</button>
+    <button id="avatarBtn" class="avatar-btn" title="我的身分"><span id="myAvatar">🙂</span></button>
+  </div>
+</header>
+
+<!-- 側邊欄 -->
+<aside id="sidebar" class="hidden">
+  <h3>我的空間</h3>
+  <button class="side-item" data-side="home">🏠 首頁／建立留言牆</button>
+  <button class="side-item" data-side="mine">🧱 我建立的留言牆</button>
+  <button class="side-item" data-side="recent">🕘 最近瀏覽</button>
+  <button class="side-item" data-side="myPosts">📝 我的貼文</button>
+  <button class="side-item" data-side="bookmarks">⭐ 收藏內容</button>
+  <button class="side-item" data-side="notifs">🔔 通知中心</button>
+  <button class="side-item" data-side="trash">🗑️ 垃圾桶（管理員）</button>
+  <button class="side-item" data-side="settings">🎨 外觀與設定</button>
+  <button class="side-item" data-side="guide">❓ 新手引導</button>
+  <div class="side-note">匿名說明：本站不蒐集真實姓名、Email 或電話。每個裝置會取得一組匿名身分憑證，用來辨認「哪篇貼文是你寫的」；暱稱相同也無法互相編輯。清除瀏覽器資料後，舊身分將無法恢復，請妥善保留裝置。</div>
+</aside>
+
+<main id="main">
+  <!-- 首頁 -->
+  <section id="homeView">
+    <div class="hero">
+      <h1>把想法，貼上同一面牆</h1>
+      <p>免註冊、免登入。分享一個網址，全班就能即時貼文、留言、投票與反應。</p>
+      <div class="hero-actions">
+        <button id="createBoardBtn" class="btn primary big">＋ 建立留言牆</button>
+        <button id="joinBtn" class="btn big">🔗 用網址／代碼加入</button>
+      </div>
+    </div>
+    <h2 class="section-title">公開留言牆</h2>
+    <div id="boardList" class="board-grid"></div>
+    <p id="boardListEmpty" class="muted hidden">目前還沒有公開留言牆，成為第一個建立者吧。</p>
+  </section>
+
+  <!-- 留言牆 -->
+  <section id="boardView" class="hidden">
+    <div id="announceBar" class="announce hidden"></div>
+    <div id="searchBar" class="search-bar hidden">
+      <input id="searchInput" type="search" placeholder="搜尋標題、內容、作者、留言、標籤、附件名稱…">
+      <select id="filterSel">
+        <option value="all">全部</option><option value="mine">我的貼文</option>
+        <option value="bookmarked">我的收藏</option><option value="withAttachment">有附件</option>
+        <option value="withComments">有留言</option>
+      </select>
+      <input id="dateFrom" type="date" title="發布日期之後">
+      <select id="categoryFilter"><option value="">全部分類</option></select>
+      <button id="searchGo" class="btn small">搜尋</button>
+    </div>
+    <div id="tagBar" class="tag-bar"></div>
+    <div id="wallArea">
+      <div id="postsWrap"></div>
+      <div id="canvasTools" class="canvas-tools hidden">
+        <button id="zoomIn" class="icon-btn">＋</button><button id="zoomOut" class="icon-btn">－</button>
+        <button id="zoomReset" class="icon-btn">⟲</button>
+        <button id="connectBtn" class="btn small">🔗 連接線</button>
+      </div>
+      <div id="mapArea" class="hidden"></div>
+      <p id="emptyWall" class="muted hidden">這面牆還空空的，按右下角「＋」貼上第一篇吧。</p>
+    </div>
+  </section>
+</main>
+
+<button id="fab" class="fab hidden" title="新增貼文（快捷鍵 N）">＋</button>
+<button id="topBtn" class="top-btn hidden" title="回到頂端">↑</button>
+
+<!-- 身分視窗 -->
+<div id="identityModal" class="modal hidden"><div class="modal-card">
+  <h2>👋 先選一個身分</h2>
+  <p class="muted">不需要註冊。暱稱只用來顯示，系統用匿名憑證辨認你的貼文；同名的人也改不了你的內容。</p>
+  <label>暱稱 <button type="button" id="randomName" class="link-btn">🎲 隨機產生</button></label>
+  <input id="nickInput" maxlength="30" placeholder="例如：小明、星空旅人…">
+  <label class="check"><input type="checkbox" id="anonCheck"> 完全匿名（顯示為「匿名」）</label>
+  <label>頭像 Emoji</label><div id="avatarPick" class="pick-row"></div>
+  <label>代表顏色</label><div id="colorPick" class="pick-row"></div>
+  <label class="check"><input type="checkbox" id="rememberCheck" checked> 記住本次使用的身分（存在此裝置）</label>
+  <div class="modal-actions"><button id="identitySave" class="btn primary">開始使用</button></div>
+  <p class="muted small">清除瀏覽器資料後匿名身分無法恢復，屆時將無法編輯舊貼文（管理員仍可協助）。</p>
+</div></div>
+
+<!-- 建立留言牆 -->
+<div id="createModal" class="modal hidden"><div class="modal-card">
+  <h2>🧱 建立留言牆</h2>
+  <label>名稱</label><input id="cbTitle" maxlength="80" placeholder="例如：三年二班討論牆">
+  <label>介紹</label><textarea id="cbDesc" rows="2" maxlength="500" placeholder="這面牆是做什麼的？"></textarea>
+  <div class="row2">
+    <div><label>圖示 Emoji</label><input id="cbIcon" maxlength="4" value="🧱"></div>
+    <div><label>排版</label><select id="cbLayout"><option value="masonry">瀑布流</option><option value="grid">格狀</option><option value="stream">串流</option><option value="shelf">分欄</option><option value="canvas">自由畫布</option><option value="timeline">時間軸</option><option value="map">地圖</option><option value="list">清單</option></select></div>
+  </div>
+  <div class="row2">
+    <div><label>主題</label><select id="cbTheme"></select></div>
+    <div><label>存取方式</label><select id="cbPrivacy">
+      <option value="public">公開（首頁可見）</option><option value="unlisted">不公開列出（有網址可進）</option>
+      <option value="password">密碼保護</option><option value="invite">僅限受邀（邀請連結）</option>
+      <option value="private">私人（僅管理員）</option></select></div>
+  </div>
+  <div id="cbPasswordWrap" class="hidden"><label>牆密碼（至少 4 字元）</label><input id="cbPassword" type="password"></div>
+  <label>自訂網址代碼（選填，英文小寫）</label><input id="cbSlug" placeholder="例如：class-302">
+  <label>管理員密碼（至少 6 字元，用來進入後台）</label><input id="cbAdminPassword" type="password">
+  <div class="row2">
+    <div><label>開放時間（選填）</label><input id="cbOpenAt" type="datetime-local"></div>
+    <div><label>截止時間（選填）</label><input id="cbCloseAt" type="datetime-local"></div>
+  </div>
+  <div class="modal-actions"><button class="btn" data-close="createModal">取消</button><button id="cbCreate" class="btn primary">建立並進入</button></div>
+</div></div>
+
+<!-- 密碼解鎖 -->
+<div id="unlockModal" class="modal hidden"><div class="modal-card">
+  <h2>🔒 這面牆需要驗證</h2><p class="muted" id="unlockHint">請輸入牆密碼。</p>
+  <label>密碼</label><input id="unlockPassword" type="password">
+  <div class="modal-actions"><button class="btn" data-close="unlockModal">取消</button><button id="unlockGo" class="btn primary">進入留言牆</button></div>
+</div></div>
+
+<!-- 貼文編輯器 -->
+<div id="editorModal" class="modal hidden"><div class="modal-card wide">
+  <h2 id="editorTitle">✏️ 新增貼文</h2>
+  <input id="postTitle" maxlength="120" placeholder="標題（選填）">
+  <div class="toolbar" id="toolbar">
+    <button data-cmd="bold" title="粗體"><b>B</b></button><button data-cmd="italic" title="斜體"><i>I</i></button>
+    <button data-cmd="underline" title="底線"><u>U</u></button><button data-cmd="strikeThrough" title="刪除線"><s>S</s></button>
+    <button data-cmd="insertUnorderedList" title="項目符號">• 清單</button><button data-cmd="insertOrderedList" title="編號列表">1. 清單</button>
+    <button id="quoteBtn" title="引用">❝</button><button id="linkBtn" title="超連結">🔗</button>
+    <button id="codeBtn" title="程式碼區塊">&lt;/&gt;</button>
+    <select id="fontSizeSel" title="字體大小"><option value="">字體大小</option><option value="12px">小</option><option value="16px">中</option><option value="20px">大</option><option value="26px">特大</option></select>
+    <select id="headingSel" title="標題層級"><option value="">段落</option><option value="H1">標題一</option><option value="H2">標題二</option><option value="H3">標題三</option></select>
+    <input type="color" id="textColor" title="文字顏色" value="#222222">
+    <input type="color" id="highlightColor" title="螢光標記" value="#fff3a3">
+    <button id="emojiBtn" title="Emoji">😀</button>
+    <button data-cmd="undo" title="復原">↩</button><button data-cmd="redo" title="重做">↪</button>
+    <button id="mdBtn" title="Markdown 模式">MD</button>
+    <button id="mathBtn" title="插入數學公式">∑ 公式</button>
+  </div>
+  <div id="emojiPanel" class="emoji-panel hidden"></div>
+  <div id="postBody" class="rich" contenteditable="true" data-placeholder="寫下你的想法…（支援貼上圖片、拖曳檔案、$LaTeX$ 公式）"></div>
+  <textarea id="postMd" class="hidden" rows="8" placeholder="Markdown 原始碼（**粗體**、# 標題、- 清單…）"></textarea>
+  <div class="editor-row">
+    <label>🎨 背景色 <input type="color" id="postColor" value="#ffffff"></label>
+    <label>分類 <select id="postCategory"></select></label>
+    <label>標籤 <input id="postTags" placeholder="以逗號分隔"></label>
+    <label class="check"><input type="checkbox" id="postShowNick" checked> 顯示暱稱</label>
+  </div>
+  <div class="editor-row">
+    <label>🔗 連結（YouTube / Google Drive / 網頁）<input id="postLink" placeholder="https://…"></label>
+    <label>📅 事件日期 <input id="postDate" type="date"></label>
+    <label>📍 地點名稱 <input id="postPlace" placeholder="地圖模式使用"></label>
+  </div>
+  <div class="editor-row">
+    <button id="attachBtn" class="btn small">📎 附件</button>
+    <button id="cameraBtn" class="btn small">📷 拍照</button>
+    <button id="recordBtn" class="btn small">🎙️ 錄音</button>
+    <button id="drawBtn" class="btn small">🎨 手寫塗鴉</button>
+    <button id="pollToggle" class="btn small">📊 投票</button>
+    <input type="file" id="fileInput" multiple class="hidden">
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+  </div>
+  <div id="attachList" class="attach-list"></div>
+  <div id="pollEditor" class="hidden">
+    <label>投票問題</label><input id="pollQuestion" placeholder="例如：你贊成嗎？">
+    <div id="pollOptions"></div>
+    <button id="pollAddOpt" class="btn small">＋ 新增選項</button>
+    <label class="check"><input type="checkbox" id="pollMulti"> 允許複選</label>
+    <label>截止時間 <input id="pollEnds" type="datetime-local"></label>
+  </div>
+  <div id="drawWrap" class="hidden">
+    <canvas id="drawCanvas" width="640" height="360"></canvas>
+    <div class="editor-row"><input type="color" id="drawColor" value="#222222"><input type="range" id="drawSize" min="1" max="20" value="4">
+    <button id="drawClear" class="btn small">清除</button><button id="drawSave" class="btn small primary">加入貼文</button></div>
+  </div>
+  <div id="previewWrap" class="hidden"><h4>預覽</h4><div id="previewBody" class="preview"></div></div>
+  <div class="modal-actions">
+    <span id="draftHint" class="muted small"></span>
+    <button id="previewBtn" class="btn">預覽</button>
+    <button class="btn" data-close="editorModal">取消</button>
+    <button id="postSubmit" class="btn primary">發布</button>
+  </div>
+</div></div>
+
+<!-- 貼文詳情 / 全螢幕閱讀 -->
+<div id="postModal" class="modal hidden"><div class="modal-card wide">
+  <div id="postDetail"></div>
+  <div class="modal-actions"><button class="btn" data-close="postModal">關閉</button></div>
+</div></div>
+
+<!-- 分享 -->
+<div id="shareModal" class="modal hidden"><div class="modal-card">
+  <h2>🔗 分享這面牆</h2>
+  <label>留言牆網址</label>
+  <div class="copy-row"><input id="shareUrl" readonly><button id="copyUrl" class="btn primary">複製</button></div>
+  <div id="qrBox" class="qr-box"></div>
+  <div class="modal-actions">
+    <button id="qrDownload" class="btn">⬇️ 下載 QR</button>
+    <button id="qrFull" class="btn">⛶ 全螢幕 QR</button>
+    <button id="nativeShare" class="btn">📤 系統分享</button>
+    <button id="embedBtn" class="btn">🧩 嵌入碼</button>
+  </div>
+  <textarea id="embedCode" class="hidden" rows="3" readonly></textarea>
+  <div id="inviteAdmin" class="hidden">
+    <hr><h3>限時邀請連結（管理員）</h3>
+    <div class="copy-row"><select id="inviteHours"><option value="1">1 小時</option><option value="24" selected>24 小時</option><option value="168">7 天</option><option value="">永久</option></select>
+    <button id="inviteCreate" class="btn small primary">產生邀請</button></div>
+    <div id="inviteList"></div>
+  </div>
+  <div class="modal-actions"><button class="btn" data-close="shareModal">關閉</button></div>
+</div></div>
+
+<!-- 外觀設定 -->
+<div id="themeModal" class="modal hidden"><div class="modal-card">
+  <h2>🎨 外觀設定</h2>
+  <label>主題（12 種）</label><div id="themeGrid" class="theme-grid"></div>
+  <label>明暗模式</label>
+  <div class="pick-row"><button class="chip" data-mode="light">☀️ 淺色</button><button class="chip" data-mode="dark">🌙 深色</button><button class="chip" data-mode="system">🖥️ 跟隨系統</button></div>
+  <label>自訂背景</label>
+  <div class="editor-row"><input type="color" id="bgColor"><input id="bgImage" placeholder="背景圖片網址"><button id="bgApply" class="btn small">套用</button><button id="bgClear" class="btn small">清除</button></div>
+  <label>背景模糊 <input type="range" id="bgBlur" min="0" max="20" value="0"></label>
+  <label>背景亮度 <input type="range" id="bgBrightness" min="50" max="150" value="100"></label>
+  <label>字體大小 <input type="range" id="fontScale" min="85" max="125" value="100"></label>
+  <label>卡片圓角 <input type="range" id="radiusScale" min="0" max="28" value="16"></label>
+  <label>卡片間距 <input type="range" id="gapScale" min="6" max="32" value="16"></label>
+  <label class="check"><input type="checkbox" id="animToggle" checked> 啟用動畫</label>
+  <label class="check"><input type="checkbox" id="notifPref" checked> 接收站內通知</label>
+  <button id="pushBtn" class="btn small">🔔 啟用瀏覽器推播通知</button>
+  <div class="modal-actions"><button class="btn primary" data-close="themeModal">完成</button></div>
+</div></div>
+
+<!-- 通知 -->
+<div id="notifModal" class="modal hidden"><div class="modal-card">
+  <h2>🔔 通知中心</h2>
+  <div class="modal-actions left"><button id="notifReadAll" class="btn small">全部標示已讀</button></div>
+  <div id="notifList"></div>
+  <div class="modal-actions"><button class="btn" data-close="notifModal">關閉</button></div>
+</div></div>
+
+<!-- 課堂工具 -->
+<div id="toolsModal" class="modal hidden"><div class="modal-card">
+  <h2>🎓 課堂與進階工具</h2>
+  <div class="tool-grid">
+    <button id="presentBtn" class="btn">📽️ 簡報模式</button>
+    <button id="carouselBtn" class="btn">🎠 自動輪播</button>
+    <button id="randomBtn" class="btn">🎲 隨機抽一篇</button>
+    <button id="projectBtn" class="btn">🖥️ 投影模式</button>
+    <button id="qaBtn" class="btn">❓ 匿名問答</button>
+    <button id="voteModeBtn" class="btn">🗳️ 即時投票</button>
+    <button id="groupBtn" class="btn">👥 分組討論</button>
+    <button id="stickyBtn" class="btn">🗒️ 便利貼模式</button>
+  </div>
+  <hr><h3>⏱️ 倒數計時器</h3>
+  <div class="editor-row"><input id="timerMin" type="number" min="1" max="120" value="5" style="width:80px"> 分鐘
+  <button id="timerStart" class="btn primary small">開始</button><button id="timerStop" class="btn small">停止</button>
+  <span id="timerText" class="timer"></span></div>
+  <hr><h3>⌨️ 快捷鍵</h3>
+  <p class="muted">N 新增貼文 · / 搜尋 · Esc 關閉視窗 · ← → 簡報切換</p>
+  <div class="modal-actions"><button class="btn" data-close="toolsModal">關閉</button></div>
+</div></div>
+
+<!-- 簡報 -->
+<div id="presentView" class="present hidden">
+  <button id="presentClose" class="icon-btn light">✕</button>
+  <button id="presentPrev" class="present-nav left">‹</button>
+  <div id="presentCard"></div>
+  <button id="presentNext" class="present-nav right">›</button>
+  <div id="presentCount"></div>
+</div>
+
+<!-- 管理員登入 -->
+<div id="adminLoginModal" class="modal hidden"><div class="modal-card">
+  <h2>🔐 管理員登入</h2>
+  <label>管理員密碼</label><input id="adminPassword" type="password">
+  <div class="modal-actions"><button class="btn" data-close="adminLoginModal">取消</button><button id="adminLoginGo" class="btn primary">登入後台</button></div>
+</div></div>
+
+<!-- 管理員後台 -->
+<div id="adminModal" class="modal hidden"><div class="modal-card wide">
+  <h2>⚙️ 管理員後台</h2>
+  <div id="adminStats" class="stat-grid"></div>
+  <div class="tabs">
+    <button class="tab active" data-tab="content">內容管理</button>
+    <button class="tab" data-tab="perms">權限與安全</button>
+    <button class="tab" data-tab="board">留言牆設定</button>
+    <button class="tab" data-tab="data">匯出與備份</button>
+    <button class="tab" data-tab="logs">操作紀錄</button>
+  </div>
+  <div id="tab-content" class="tab-page">
+    <input id="adminSearch" type="search" placeholder="搜尋貼文…">
+    <div class="editor-row"><button id="batchDelete" class="btn small danger">批次刪除勾選</button><button id="adminRefresh" class="btn small">重新整理</button></div>
+    <div id="adminPosts"></div>
+    <h3>🚨 檢舉處理</h3><div id="adminReports"></div>
+    <h3>🗑️ 垃圾桶（可復原）</h3><div id="adminTrash"></div>
+  </div>
+  <div id="tab-perms" class="tab-page hidden">
+    <div id="permToggles"></div>
+    <label>禁止詞彙（每行一個）</label><textarea id="bannedWords" rows="4"></textarea>
+    <div class="row2">
+      <div><label>發文冷卻／每小時上限</label><input id="maxPerHour" type="number" min="1" max="500"></div>
+      <div><label>單檔上傳上限（MB）</label><input id="maxUpload" type="number" min="1" max="50"></div>
+    </div>
+    <label>開放的表情反應（以空格分隔）</label><input id="reactionsSet">
+    <div class="editor-row"><label class="check"><input type="checkbox" id="enableRating"> 星級評分</label>
+    <label class="check"><input type="checkbox" id="enablePolls"> 投票</label>
+    <label class="check"><input type="checkbox" id="enableProCon"> 正反表決</label></div>
+    <button id="savePerms" class="btn primary">儲存權限設定</button>
+    <hr><h3>共同管理員</h3>
+    <div class="copy-row"><input id="coAdminNick" placeholder="對方暱稱（需造訪過本站）"><button id="coAdminAdd" class="btn small">設為共同管理員</button></div>
+    <div id="memberList"></div>
+  </div>
+  <div id="tab-board" class="tab-page hidden">
+    <label>名稱</label><input id="abTitle">
+    <label>介紹</label><textarea id="abDesc" rows="2"></textarea>
+    <label>公告橫幅</label><input id="abAnnounce" placeholder="顯示在牆面最上方">
+    <div class="row2">
+      <div><label>主題</label><select id="abTheme"></select></div>
+      <div><label>預設排版</label><select id="abLayout"><option value="masonry">瀑布流</option><option value="grid">格狀</option><option value="stream">串流</option><option value="shelf">分欄</option><option value="canvas">自由畫布</option><option value="timeline">時間軸</option><option value="map">地圖</option><option value="list">清單</option></select></div>
+    </div>
+    <div class="row2">
+      <div><label>存取方式</label><select id="abPrivacy"><option value="public">公開</option><option value="unlisted">不公開列出</option><option value="password">密碼保護</option><option value="invite">僅限受邀</option><option value="private">私人</option></select></div>
+      <div><label>新牆密碼（改為密碼保護時）</label><input id="abPassword" type="password"></div>
+    </div>
+    <div class="editor-row">
+      <button id="saveBoard" class="btn primary">儲存</button>
+      <button id="lockBoard" class="btn">🔒 鎖定／解鎖</button>
+      <button id="archiveBoard" class="btn">📦 封存／取消</button>
+      <button id="duplicateBoard" class="btn">📄 複製留言牆</button>
+      <button id="templateBoard" class="btn">🧩 存為範本複製</button>
+      <button id="clearBoard" class="btn danger">🧹 清空留言牆</button>
+      <button id="deleteBoard" class="btn danger">🗑️ 刪除留言牆</button>
+    </div>
+    <h3>分欄管理</h3><div id="categoryAdmin"></div>
+    <div class="copy-row"><input id="newCategory" placeholder="新欄位名稱"><button id="addCategory" class="btn small">新增欄位</button></div>
+  </div>
+  <div id="tab-data" class="tab-page hidden">
+    <div class="tool-grid">
+      <button class="btn" data-export="json">⬇️ JSON 完整備份</button>
+      <button class="btn" data-export="csv">⬇️ CSV（Excel 可開）</button>
+      <button class="btn" data-export="html">⬇️ HTML 離線版</button>
+      <button id="exportPdf" class="btn">⬇️ PDF（列印）</button>
+      <button id="exportPng" class="btn">⬇️ PNG 長圖</button>
+    </div>
+    <hr><h3>還原備份</h3>
+    <input type="file" id="importFile" accept=".json">
+    <button id="importGo" class="btn primary">匯入並還原</button>
+  </div>
+  <div id="tab-logs" class="tab-page hidden"><div id="adminLogs"></div></div>
+  <div class="modal-actions"><button class="btn" data-close="adminModal">關閉</button></div>
+</div></div>
+
+<!-- 新手引導 -->
+<div id="guideModal" class="modal hidden"><div class="modal-card">
+  <h2>❓ 新手引導</h2>
+  <ol class="guide">
+    <li>按右下角「＋」新增貼文，可加圖片、影片、檔案、投票與手寫塗鴉。</li>
+    <li>點貼文下方的表情即可反應；點 💬 展開留言，可回覆與按讚。</li>
+    <li>上方切換排版：瀑布流、格狀、分欄、畫布、時間軸、地圖等。</li>
+    <li>按 🔗 分享網址或 QR Code，同學免註冊就能加入。</li>
+    <li>右上角頭像可隨時修改暱稱與頭像；🎨 可換 12 種主題。</li>
+    <li>建立者可用 ⚙️ 管理員後台審核內容、設定權限與匯出備份。</li>
+  </ol>
+  <div class="modal-actions"><button class="btn primary" data-close="guideModal">開始使用</button></div>
+</div></div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
